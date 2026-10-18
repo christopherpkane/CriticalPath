@@ -723,6 +723,31 @@
     display: inline-flex; align-items: center; gap: 10px; text-align: left;
     padding: 11px 16px; border-radius: 9px; font-size: 13px; line-height: 1.25;
   }
+  /* The two settings below only ever applied to a text. Tucked under the Text button
+     with a rule down the side, they stop looking like they govern the email too. */
+  .txt-only { border-left: 2px solid var(--border); padding-left: 11px; margin-left: 2px; }
+  /* Every trade in one press. Its own bar, because its scope is the whole board rather
+     than the one trade partner picked above it. */
+  .send-all {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px;
+    margin: 16px 0 2px 0; padding: 13px 14px;
+    border: 1px solid color-mix(in srgb, var(--series-1) 30%, transparent);
+    border-left: 4px solid var(--series-1); border-radius: 10px;
+    background: color-mix(in srgb, var(--series-1) 7%, var(--surface-1));
+  }
+  .send-all .all-note { font-size: 12.5px; color: var(--text-secondary); flex: 1 1 240px; }
+  .send-all .all-note b { color: var(--text-primary); }
+  .send-all .all-skip { display: block; font-size: 12px; color: var(--text-muted);
+      margin-top: 4px; line-height: 1.55; }
+  .send-all .all-skip b { color: var(--text-secondary); font-weight: 600; }
+  .send-all .all-folder { font-size: 12.5px; padding: 6px 12px; }
+  .send-all .all-folder-note { font-size: 12.5px; color: var(--text-muted); flex: 1 1 200px; }
+  .send-all .all-folder-note b { color: var(--text-secondary); }
+  /* The queue card is the one from the Calendar page, because it is the one he knows. */
+  .send-all .jv-queue { flex: 1 1 100%; margin-top: 4px; }
+  .all-prog { flex: 1 1 100%; font-size: 12.5px; color: var(--text-secondary); margin: 0; }
+  .all-prog.ok { color: var(--status-good); font-weight: 600; }
+  .all-prog.bad { color: var(--danger-text, var(--status-warn)); font-weight: 600; }
   .send-big small { display: block; font-weight: 500; font-size: 11.5px; opacity: .78; margin-top: 1px; }
   .send-big .send-ico { font-size: 17px; }
   .send-big:disabled { opacity: .45; cursor: default; }
@@ -1578,7 +1603,7 @@
     <button class="tab-btn" data-tab="rough">Rough-In</button>
     <button class="tab-btn" data-tab="job">Calendar Quick View</button>
     <button class="tab-btn" data-tab="close">Job Details</button>
-    <button class="tab-btn" data-tab="export">Export Images</button>
+    <button class="tab-btn" data-tab="export">Send Schedule</button>
     <button class="tab-btn" data-tab="sharing">Sharing</button>
   </div>
 
@@ -1968,17 +1993,30 @@
       </label></div></details></div>
 
       <div class="send-row">
-        <button class="primary send-big" id="textScheduleBtn">
-          <span class="send-ico">💬</span><span><b>Text It — with the picture</b><small id="textToLabel">828-776-4261</small></span>
-        </button>
         <button class="primary send-big" id="emailScheduleBtn" disabled="">
           <span class="send-ico">✉️</span><span><b>Email It — with the picture</b><small id="emailToLabel">nobody ticked has an email</small></span>
+        </button>
+        <button class="send-big" id="textScheduleBtn">
+          <span class="send-ico">💬</span><span><b>Text It — with the picture</b><small id="textToLabel">828-776-4261</small></span>
         </button>
         <button class="send-big" id="copyImageBtn">
           <span class="send-ico">📋</span><span><b>Copy the Picture</b><small>paste into anything</small></span>
         </button>
       </div>
-      <label class="txt-weeks" id="txtWeeksRow">
+
+      <div class="send-all" id="sendAllRow">
+        <button class="primary send-big" id="emailAllBtn">
+          <span class="send-ico">✉️</span><span><b>Email Every Trade Partner</b><small id="emailAllLabel">working out who</small></span>
+        </button>
+        <span class="all-note" id="emailAllNote"></span>
+        <button type="button" class="all-folder" id="emailAllStop" hidden="">Stop</button>
+        <button type="button" class="all-folder" id="emailAllOneByOne">One at a time instead</button>
+        <button type="button" class="all-folder" id="emailAllFolder" title="Write the drafts into a folder instead of downloading them">📁 Drafts folder…</button>
+        <span class="all-folder-note" id="emailAllFolderNote"></span>
+        <div class="jv-queue" id="emailAllQueue" hidden=""></div>
+        <p class="all-prog" id="emailAllProg"></p>
+      </div>
+      <label class="txt-weeks txt-only" id="txtWeeksRow">
         <span>Picture in a text shows</span>
         <select id="txtWeeksSel" autocomplete="off" autocapitalize="off" data-lpignore="true" data-1p-ignore="" data-bwignore="" data-form-type="other" data-nofill="1">
           <option value="1">this week only</option>
@@ -1993,7 +2031,7 @@
         </select>
         <small id="txtWeeksNote">All four weeks. Length costs nothing in sharpness — just scrolling. Standard stays under the size a phone carrier will shrink again.</small>
       </label>
-      <div class="txt-weeks" id="textAppRow">
+      <div class="txt-weeks txt-only" id="textAppRow">
         <span><b>Text It</b> goes to</span>
         <select id="textAppSel" autocomplete="off" autocapitalize="off" data-lpignore="true" data-1p-ignore="" data-bwignore="" data-form-type="other" data-nofill="1">
           <option value="phone">Phone Link</option>
@@ -2005,9 +2043,10 @@
       <label class="attach-choice" id="attachChoice">
         <input type="checkbox" id="attachDraftChk">
         <span>Attach the picture for me instead of pasting it
-          <small><b>Text It</b> opens the Windows share screen — the picture is attached, but you pick the person
-          yourself. <b>Email It</b> downloads a ready-made Outlook message; Chrome asks “keep this file?” every
-          time — click <b>Keep</b>.</small></span>
+          <small><b>Email It</b> makes a ready-made Outlook message with the calendar already in it — pick a
+          drafts folder above and it is written straight there, with no “keep this file?” question.
+          <b>Text It</b> opens the Windows share screen: the picture is attached, but you pick the person
+          yourself.</small></span>
       </label>
       <p class="send-status ok" id="sendStatus">Opening a text to Sid (828-776-4261) — this week’s schedule is written in it. ✅ The picture is copied — click inside the message and press Ctrl+V to attach it.</p>
       <div class="send-next" id="sendNext" hidden=""></div>
@@ -2060,7 +2099,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-10-15 e</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-10-18 l</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -5502,7 +5541,7 @@ create policy "app access" on critical_path
 
   // `sticky` keeps an instruction on screen — a step you still have to carry out
   // shouldn't vanish while you're switching windows to do it.
-  // Both the Export Images tab and the Calendar Quick View tab send things, and the
+  // Both the Send Schedule tab and the Calendar Quick View tab send things, and the
   // running commentary has to land next to whichever button was pressed.
   let SEND_STATUS_ID = 'sendStatus';
   function setSendStatus(msg, kind, sticky){
@@ -5631,6 +5670,7 @@ create policy "app access" on critical_path
       label(phones, 'phone numbers', 'nobody ticked has a phone');
     document.getElementById('emailToLabel').textContent =
       label(emails, 'email addresses', 'nobody ticked has an email');
+    emailAllSync();
     document.getElementById('sendTo').innerHTML = anyContact
       ? (chosenContacts(p).length
           ? `Sending to <b>${esc(chosenContacts(p).map(c => c.name || '(no name)').join(', '))}</b>`
@@ -5841,6 +5881,79 @@ create policy "app access" on critical_path
     setTimeout(() => URL.revokeObjectURL(url), 250);
   }
 
+  // ---------- putting a pile of files into one file ----------
+  // Twenty-nine downloads is twenty-nine of Chrome's "could harm your device" questions.
+  // One zip is one. This is the store-only form of the format — no compression, which is
+  // the half of it that has not changed since 1989 — so it needs nothing from anywhere.
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for(let n = 0; n < 256; n++){
+      let c = n;
+      for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes){
+    let c = 0xFFFFFFFF;
+    for(let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  // The format stores the clock the way MS-DOS did: seconds in steps of two.
+  function dosTime(d){
+    return { t: ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF,
+             d: (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF };
+  }
+
+  async function zipOf(entries, zipName){
+    const enc = new TextEncoder();
+    const now = dosTime(new Date());
+    const parts = [], central = [];
+    let at = 0;
+
+    for(const e of entries){
+      const name = enc.encode(e.name);
+      const body = e.bytes instanceof Uint8Array ? e.bytes
+                 : new Uint8Array(await e.blob.arrayBuffer());
+      const sum = crc32(body);
+
+      const local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);     // local file header
+      local.setUint16(4, 20, true);             // needs version 2.0
+      local.setUint16(6, 0x0800, true);         // the name is utf-8
+      local.setUint16(8, 0, true);              // stored, not deflated
+      local.setUint16(10, now.t, true); local.setUint16(12, now.d, true);
+      local.setUint32(14, sum, true);
+      local.setUint32(18, body.length, true); local.setUint32(22, body.length, true);
+      local.setUint16(26, name.length, true); local.setUint16(28, 0, true);
+      parts.push(new Uint8Array(local.buffer), name, body);
+
+      const dir = new DataView(new ArrayBuffer(46));
+      dir.setUint32(0, 0x02014b50, true);       // central directory entry
+      dir.setUint16(4, 20, true); dir.setUint16(6, 20, true);
+      dir.setUint16(8, 0x0800, true); dir.setUint16(10, 0, true);
+      dir.setUint16(12, now.t, true); dir.setUint16(14, now.d, true);
+      dir.setUint32(16, sum, true);
+      dir.setUint32(20, body.length, true); dir.setUint32(24, body.length, true);
+      dir.setUint16(28, name.length, true);
+      dir.setUint32(42, at, true);              // where its local header starts
+      central.push(new Uint8Array(dir.buffer), name);
+
+      at += 30 + name.length + body.length;
+    }
+
+    const dirBytes = central.reduce((n, x) => n + x.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);         // end of central directory
+    end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+    end.setUint32(12, dirBytes, true); end.setUint32(16, at, true);
+
+    return new File(parts.concat(central, [new Uint8Array(end.buffer)]), zipName,
+                    { type: 'application/zip' });
+  }
+
   // ---------- a real Outlook draft, with the picture genuinely attached ----------
   // A mailto: link cannot carry an attachment — no browser on any computer allows it.
   // A .eml file can: it IS the email, attachment and all. The "X-Unsent: 1" header is
@@ -5872,8 +5985,24 @@ create policy "app access" on critical_path
       // in the one message, each under its own heading, rather than four emails.
       const pics = (o.pngs && o.pngs.length) ? o.pngs : [{ file: file, label: '' }];
       const parts = [];
-      let body = '<html><body style="margin:0;padding:0;background:#ffffff">'
-        + (o.lead ? `<p style="font:14px Segoe UI,Arial,sans-serif;color:#14161a;margin:0 0 14px 0">${esc(o.lead)}</p>` : '');
+
+      // Two shapes of text, and they belong in different places. A schedule written out
+      // day by day is a column of days lined up with spaces — HTML throws every one of
+      // those spaces away unless told not to, so it gets a monospaced block, and it goes
+      // UNDER the calendar because the calendar is the thing being read. A one-line note
+      // is a greeting, and a greeting below what it greets reads backwards, so it stays
+      // on top.
+      const written = !!(o.lead && /\n/.test(o.lead));
+      const leadHtml = !o.lead ? ''
+        : written
+          ? `<pre style="font:13px Consolas,'Courier New',monospace;color:#14161a;`
+            + `margin:22px 0 0 0;white-space:pre-wrap">${esc(o.lead)}</pre>`
+          : `<p style="font:14px Segoe UI,Arial,sans-serif;color:#14161a;margin:0 0 14px 0">`
+            + `${esc(o.lead)}</p>`;
+
+      let body = '<html><head><meta charset="utf-8"></head>'
+        + '<body style="margin:0;padding:0;background:#ffffff">'
+        + (written ? '' : leadHtml);
       for(let i = 0; i < pics.length; i++){
         const cid = `calendar${i}@brownhavenhomes`;
         const f = pics[i].file;
@@ -5894,6 +6023,7 @@ create policy "app access" on critical_path
           wrap76(bytes)
         );
       }
+      if(written) body += leadHtml;          // the week in words, under the calendar
       body += '</body></html>';
       const rel = [
         `To: ${o.to}`,
@@ -5963,22 +6093,33 @@ create policy "app access" on critical_path
     } catch(_){ return false; }        // picker closed — leave things as they were
   }
 
+  // Whatever the browser said when it refused. Thrown away until a run of twenty-nine
+  // failed and the only thing anybody could say about it was a guess.
+  let DRAFT_WRITE_WHY = '';
+
   async function writeToDraftFolder(file){
-    if(!draftDir) return null;
+    DRAFT_WRITE_WHY = '';
+    if(!draftDir){ DRAFT_WRITE_WHY = 'no folder has been picked'; return null; }
     try {
       if(draftDir.queryPermission){
         let perm = await draftDir.queryPermission({ mode: 'readwrite' });
         if(perm !== 'granted' && draftDir.requestPermission){
           perm = await draftDir.requestPermission({ mode: 'readwrite' });
         }
-        if(perm !== 'granted') return null;
+        if(perm !== 'granted'){
+          DRAFT_WRITE_WHY = 'the folder is not granted for writing (' + perm + ')';
+          return null;
+        }
       }
       const h = await draftDir.getFileHandle(file.name, { create: true });
       const w = await h.createWritable();
       await w.write(file);
       await w.close();
       return h;
-    } catch(_){ return null; }
+    } catch(e){
+      DRAFT_WRITE_WHY = (e && e.name ? e.name + ': ' : '') + ((e && e.message) || String(e));
+      return null;
+    }
   }
 
   async function emailAsDraft(o){
@@ -5986,6 +6127,7 @@ create policy "app access" on critical_path
     let draft = null;
     try { draft = await buildEml(o); } catch(_){ draft = null; }
     if(!draft){ fallbackSend(o); return; }
+    let folderSaid = '';
     if(draftDir){
       const wrote = await writeToDraftFolder(draft);
       if(wrote){
@@ -5993,12 +6135,17 @@ create policy "app access" on critical_path
           + `open it there and press Send. No download, no warning.`, 'ok', true);
         return;
       }
-      setSendStatus('Could not write to that folder, so it downloaded instead.', 'bad', true);
+      // Carried into the one message that survives rather than written to a line the
+      // next setSendStatus paints over a moment later.
+      folderSaid = `Your ${draftFolderLabel()} folder would not take it`
+        + (DRAFT_WRITE_WHY ? ` (${DRAFT_WRITE_WHY})` : '')
+        + `, so it downloaded instead. `;
     }
     downloadFile(draft);
-    setSendStatus(`Draft downloaded. If Chrome asks, click Keep — then open ${draft.name} and Outlook shows `
-      + `the email to ${o.to} with the calendar ${o.inline ? 'already in the message' : 'already attached'}. `
-      + `Just press Send.`, 'ok', true);
+    setSendStatus(`${folderSaid || 'Draft downloaded. '}If Chrome asks, click Keep — then open `
+      + `${draft.name} and Outlook shows the email to ${o.to} with the calendar `
+      + `${o.inline ? 'already in the message' : 'already attached'}. Just press Send.`,
+      folderSaid ? 'bad' : 'ok', true);
   }
 
   // One path for both buttons: attach the picture if the device can, otherwise put it
@@ -6181,6 +6328,314 @@ create policy "app access" on critical_path
       link: `mailto:${emails.map(encodeURIComponent).join(',')}`
           + `?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
       opened: `Opening an email to ${who} with all four weeks written out.`
+    });
+  });
+
+  // ---------- one press, a draft for every trade partner ----------
+  // The same email the button above sends to the one trade picked, made for all of them
+  // in turn. Nothing is sent: each one lands in the drafts folder as an Outlook message
+  // with its own calendar in it, and you press Send.
+  // One at a time, the way the Calendar page does it. Your mail program can only be
+  // handed one message at a time, so each trade waits for you to press the button — and
+  // when there is no drafts folder it downloads instead of refusing to go on.
+  let EX_QUEUE = null;                 // { left: [{ p, emails }], done: n }
+
+  // In board order, which is the order the work runs in. A trade is in the run if it has
+  // work somewhere on the four weeks and somebody to send it to.
+  function emailAllTargets(){
+    const live = [], skip = [];
+    sortedPartnerIds().forEach(id => {
+      const p = PARTNERS[id];
+      if(!p) return;
+      if(p.type !== 'calendar'){
+        skip.push({ p: p, why: 'keeps a list, not a calendar' });
+        return;
+      }
+      const hasWork = (p.weeks || []).some(w => (w.days || [])
+        .some(d => (d.jobs || []).some(j => j && j.trim())));
+      const emails = chosenEmails(p);
+      if(hasWork && emails.length){ live.push({ p: p, emails: emails }); return; }
+
+      // "No email" was three different problems wearing one label, and each one has a
+      // different fix. Which it is, is the useful half of the sentence.
+      let why;
+      if(!hasWork){
+        why = 'nothing on the four weeks';
+      } else {
+        const all = contactsFor(p);
+        if(all.tp.some(c => c.email)) why = 'has an address, but nobody is ticked above';
+        else if(all.cl.some(c => c.email)) why = 'its only address is under Brown Haven contacts';
+        else why = 'no email on file';
+      }
+      skip.push({ p: p, why: why });
+    });
+    return { live: live, skip: skip };
+  }
+
+  function emailAllSay(msg, kind){
+    const el = document.getElementById('emailAllProg');
+    if(!el) return;
+    el.textContent = msg || '';
+    el.className = 'all-prog' + (kind ? ' ' + kind : '');
+  }
+
+  // Said plainly, because which of the two is happening decides whether Chrome is about
+  // to ask you to Keep twenty-nine files.
+  function emailAllFolderNote(){
+    const el = document.getElementById('emailAllFolderNote');
+    const btn = document.getElementById('emailAllFolder');
+    if(!el) return;
+    if(!CAN_FOLDER){
+      el.innerHTML = 'drafts download, and Chrome asks you to Keep each one';
+      if(btn) btn.hidden = true;
+      return;
+    }
+    el.innerHTML = draftFolderLabel()
+      ? `writing drafts into <b>${esc(draftFolderLabel())}</b> \u2014 no download, no warning`
+      : 'drafts download at the moment, which is what makes Chrome ask you to Keep them';
+    if(btn) btn.textContent = draftFolderLabel() ? '\u{1f4c1} Change folder' : '\u{1f4c1} Drafts folder\u2026';
+  }
+
+  // Every one that is left out, by name, under the reason it was left out for. The old
+  // line said "and 1 more", which is reliably the one you are looking for.
+  function emailAllSkipNote(skip){
+    if(!skip.length) return '';
+    const byWhy = new Map();
+    skip.forEach(x => {
+      if(!byWhy.has(x.why)) byWhy.set(x.why, []);
+      byWhy.get(x.why).push(x.p.name || '(unnamed)');
+    });
+    const order = ['nothing on the four weeks', 'has an address, but nobody is ticked above',
+                   'its only address is under Brown Haven contacts', 'no email on file',
+                   'keeps a list, not a calendar'];
+    const rows = [...byWhy.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    return '<span class="all-skip">'
+      + rows.map(([why, names]) =>
+          `<b>${names.length} ${why}:</b> ${names.map(esc).sort().join(', ')}.`).join('<br>')
+      + '</span>';
+  }
+
+  function emailAllSync(){
+    const btn = document.getElementById('emailAllBtn');
+    const lab = document.getElementById('emailAllLabel');
+    const note = document.getElementById('emailAllNote');
+    if(!btn || !lab || !note) return;
+    const { live, skip } = emailAllTargets();
+    btn.disabled = !live.length;
+    lab.textContent = live.length
+      ? `${live.length} trade partner${live.length === 1 ? '' : 's'}, one email each`
+      : 'nobody has work and an email';
+    note.innerHTML = live.length
+      ? `One press builds all <b>${live.length}</b> \u2014 each trade's own four weeks, written out, `
+        + `with their calendar in the message. `
+        + (draftFolderLabel()
+            ? `They go straight into your <b>${esc(draftFolderLabel())}</b> folder, so Chrome asks nothing.`
+            : `Pick a folder when it asks and Chrome stays quiet; close the picker and they arrive `
+              + `as one zip instead of ${live.length} separate downloads.`)
+        + emailAllSkipNote(skip)
+      : 'Every trade partner either has no work on these four weeks or nobody to send it to.';
+    emailAllFolderNote();
+  }
+
+  // The same email the Email It button sends to the one trade picked above, for whichever
+  // trade is at the front of the queue. emailAsDraft is the Calendar page's own function:
+  // folder if there is one, download if there is not, never nothing.
+  async function emailAllSendOne(entry){
+    const p = entry.p, to = entry.emails;
+    const subject = `Asheville Critical Path \u2014 ${fmtDateLong(anchorDate)}`;
+    const body = buildScheduleText(p, 4) + '\n\n\u2014 Brown Haven Homes, Asheville';
+    const safe = String(p.name || 'trade').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+    const o = {
+      p: p, variant: 'full', kind: 'email', inline: true, appName: 'Outlook',
+      to: to.join(', '), subject: subject, title: subject,
+      text: body, lead: body,
+      filename: `${safe}_week_of_${toISODate(anchorDate)}.eml`,
+      opened: `The email for ${p.name} opened.`,
+      link: `mailto:${to.map(encodeURIComponent).join(',')}`
+          + `?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    };
+    if(isHandheld() && deviceCanAttach()) shareSheet(o); else await emailAsDraft(o);
+  }
+
+  function emailAllQueueRender(){
+    const el = document.getElementById('emailAllQueue');
+    const stop = document.getElementById('emailAllStop');
+    const btn = document.getElementById('emailAllBtn');
+    if(!el || !btn) return;
+    const title = btn.querySelector('b');
+    if(!EX_QUEUE || !EX_QUEUE.left.length){
+      const finished = EX_QUEUE ? EX_QUEUE.done : 0;
+      EX_QUEUE = null;
+      el.hidden = true; el.innerHTML = '';
+      if(stop) stop.hidden = true;
+      if(title) title.textContent = 'Email Every Trade Partner';
+      emailAllSync();
+      if(finished){
+        emailAllSay(`All ${finished} done. ` + (draftFolderLabel()
+          ? `They are in your ${draftFolderLabel()} folder \u2014 open each one and press Send.`
+          : `Open each downloaded file and press Send in Outlook.`), 'ok');
+      }
+      return;
+    }
+    el.hidden = false;
+    if(stop) stop.hidden = false;
+    if(title) title.textContent = 'Email Every Trade Partner';
+    const e = EX_QUEUE.left[0];
+    const rest = EX_QUEUE.left.slice(1);
+    el.innerHTML = `<b>${esc(e.p.name)}</b> \u2014 ${esc(e.emails.join(', '))}`
+      + `<div class="row">`
+      + `<button class="primary" data-ex-q="send">Build the email for ${esc(e.p.name)}</button>`
+      + `<button data-ex-q="skip">Skip</button>`
+      + `<span>${EX_QUEUE.done} done \u00b7 ${EX_QUEUE.left.length} to go</span>`
+      + `</div>`
+      + (rest.length
+          ? `<div class="rest">Then: ${rest.map(x => esc(x.p.name)).join(' \u00b7 ')}</div>` : '');
+  }
+
+  // One press, all of them. The folder if there is one, a single zip if there is not,
+  // and the zip again if the folder turns a file away partway through.
+  let EX_RUNNING = false, EX_ABORT = false;
+
+  async function emailAllRunAll(){
+    if(EX_RUNNING) return;
+    const { live } = emailAllTargets();
+    if(!live.length) return;
+
+    EX_QUEUE = null; emailAllQueueRender();
+
+    // Asked here because a folder picker may only open on a click, and this is the click.
+    // It is the difference between no questions at all and one, so it is worth the ask.
+    if(CAN_FOLDER && !draftDir){
+      emailAllSay('Pick a folder for the drafts \u2014 that is what stops Chrome asking about '
+        + 'each file. Close the picker and they will come as one zip instead.');
+      await pickDraftFolder();
+      emailAllFolderNote();
+    }
+
+    EX_RUNNING = true; EX_ABORT = false;
+    const stop = document.getElementById('emailAllStop');
+    const btn = document.getElementById('emailAllBtn');
+    if(stop) stop.hidden = false;
+    if(btn) btn.disabled = true;
+
+    const subject = `Asheville Critical Path \u2014 ${fmtDateLong(anchorDate)}`;
+    const forZip = [], wrote = [], noBuild = [];
+    let useFolder = !!draftDir, folderWhy = '';
+
+    for(let i = 0; i < live.length && !EX_ABORT; i++){
+      const p = live[i].p, to = live[i].emails;
+      emailAllSay(`${i + 1} of ${live.length} \u2014 ${p.name}\u2026`);
+      let draft = null;
+      try {
+        const body = buildScheduleText(p, 4) + '\n\n\u2014 Brown Haven Homes, Asheville';
+        const safe = String(p.name || 'trade').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+        draft = await buildEml({
+          p: p, variant: 'full', kind: 'email', inline: true,
+          to: to.join(', '), subject: subject, title: subject,
+          text: body, lead: body,
+          filename: `${safe}_week_of_${toISODate(anchorDate)}.eml`
+        });
+      } catch(_){ draft = null; }
+      if(!draft){ noBuild.push(p.name); continue; }
+
+      if(useFolder){
+        const put = await writeToDraftFolder(draft);
+        if(put){ wrote.push(p.name); continue; }
+        // One refusal means the rest will be refused too \u2014 but that is a reason to change
+        // route, not to stop. Everything from here on goes into the zip.
+        useFolder = false;
+        folderWhy = DRAFT_WRITE_WHY || 'no reason given';
+      }
+      forZip.push({ name: draft.name, blob: draft });
+    }
+
+    EX_RUNNING = false;
+    if(stop) stop.hidden = true;
+    if(btn) btn.disabled = false;
+    emailAllSync();
+
+    if(EX_ABORT && !forZip.length && !wrote.length){ emailAllSay('Stopped. Nothing was built.'); return; }
+
+    let zipName = '';
+    if(forZip.length){
+      try {
+        const zip = await zipOf(forZip, `Trade_emails_week_of_${toISODate(anchorDate)}.zip`);
+        downloadFile(zip);
+        zipName = zip.name;
+      } catch(e){
+        emailAllSay(`Built ${forZip.length} but could not put them in one file `
+          + `(${(e && e.message) || e}). Use One at a time instead.`, 'bad');
+        return;
+      }
+    }
+
+    const bits = [];
+    if(wrote.length) bits.push(`${wrote.length} written into your ${draftFolderLabel()} folder`);
+    if(zipName) bits.push(`${forZip.length} in ${zipName}`);
+    let msg = (EX_ABORT ? 'Stopped early. ' : '') + (bits.length ? bits.join(', ') + '. ' : '');
+    if(zipName){
+      msg += `Chrome may ask about that one file \u2014 click Keep, then open the zip and `
+           + `press Send on each email inside. `;
+    } else if(wrote.length){
+      msg += `No download, no question. Open that folder and press Send on each one. `;
+    }
+    if(folderWhy){
+      msg += `Your folder stopped taking them partway through (${folderWhy}), so the rest went `
+           + `into the zip. `;
+    }
+    if(noBuild.length){
+      msg += `${noBuild.length} had no calendar to draw: ${noBuild.slice(0, 3).join(', ')}`
+           + `${noBuild.length > 3 ? '\u2026' : ''}.`;
+    }
+    emailAllSay(msg.trim(), (folderWhy || noBuild.length) ? 'bad' : 'ok');
+  }
+
+  document.getElementById('emailAllBtn').addEventListener('click', emailAllRunAll);
+
+  // The old queue, kept for when you would rather see each one before it goes.
+  document.getElementById('emailAllOneByOne').addEventListener('click', () => {
+    if(EX_RUNNING) return;
+    const { live } = emailAllTargets();
+    if(!live.length) return;
+    EX_QUEUE = { left: live.slice(), done: 0 };
+    emailAllSay('');
+    emailAllQueueRender();
+    preparePng(live[0].p, 'full');          // draw the first calendar while it is read
+  });
+
+  document.getElementById('emailAllStop').addEventListener('click', () => {
+    if(EX_RUNNING){ EX_ABORT = true; emailAllSay('Stopping after this one\u2026'); return; }
+    EX_QUEUE = null;
+    emailAllQueueRender();
+    emailAllSay('');
+  });
+
+  document.getElementById('emailAllFolder').addEventListener('click', async () => {
+    if(await pickDraftFolder()){
+      emailAllFolderNote();
+      emailAllSay(`Drafts will be written into ${draftFolderLabel()} from now on \u2014 no download, `
+        + `no Keep question.`, 'ok');
+    }
+  });
+
+  document.getElementById('emailAllQueue').addEventListener('click', e => {
+    const b = e.target.closest('[data-ex-q]');
+    if(!b || !EX_QUEUE || !EX_QUEUE.left.length) return;
+    if(b.getAttribute('data-ex-q') === 'skip'){
+      EX_QUEUE.left.shift();
+      emailAllQueueRender();
+      if(EX_QUEUE && EX_QUEUE.left.length) preparePng(EX_QUEUE.left[0].p, 'full');
+      return;
+    }
+    const entry = EX_QUEUE.left[0];
+    b.disabled = true;                      // one press, one message
+    emailAllSendOne(entry).then(() => {
+      if(!EX_QUEUE) return;
+      EX_QUEUE.left.shift();
+      EX_QUEUE.done++;
+      emailAllQueueRender();
+      // the next trade's calendar starts drawing while this one is being read
+      if(EX_QUEUE && EX_QUEUE.left.length) preparePng(EX_QUEUE.left[0].p, 'full');
     });
   });
 

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drafts Folder Check</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --surface:#ffffff; --line:#d9dde3; --text:#1b1f24; --muted:#5b6471;
+    --accent:#1b5e9e; --good:#0c7a3d; --bad:#a32828;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#15181c; --surface:#1e2228; --line:#333a43; --text:#e8ebef; --muted:#9aa4b1;
+           --accent:#6fb3ee; --good:#4dc07d; --bad:#ef7f7f; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:24px 16px 64px;background:var(--bg);color:var(--text);
+       font:15px/1.55 -apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:720px;margin:0 auto}
+  h1{font-size:22px;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;
+        padding:16px;margin:0 0 14px}
+  button.go{background:var(--accent);color:#fff;border:0;border-radius:8px;
+       padding:11px 20px;font-size:15px;font-weight:600;cursor:pointer}
+  button.go:disabled{opacity:.5;cursor:default}
+  .row{border-top:1px solid var(--line);padding:12px 0 10px}
+  .row:first-of-type{border-top:0}
+  .row h3{margin:0 0 2px;font-size:14.5px}
+  .row p{margin:0;color:var(--muted);font-size:13px}
+  .res{margin-top:7px;font:12.5px/1.5 ui-monospace,Consolas,monospace;
+       padding:8px 10px;border-radius:6px;background:var(--bg);border:1px solid var(--line);
+       white-space:pre-wrap;word-break:break-word}
+  .ok{color:var(--good);font-weight:700}
+  .no{color:var(--bad);font-weight:700}
+  #out{width:100%;min-height:170px;font:12.5px/1.5 ui-monospace,Consolas,monospace;
+       padding:10px;border:1px solid var(--line);border-radius:8px;
+       background:var(--bg);color:var(--text);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Drafts Folder Check</h1>
+<p class="sub">The tracker could not write a single draft into the folder you picked, and the
+message it gave you was a guess. This asks your own computer the question properly: can Chrome
+write a file into that folder at all, and does it mind that the file is an email. Six small test
+files go in; you can delete them afterwards.</p>
+
+<div class="card">
+  <button class="go" id="run">Pick the folder and test it</button>
+  <p class="sub" style="margin:10px 0 0">Pick the same folder you picked in the tracker.</p>
+</div>
+
+<div class="card" id="tests">
+  <div class="row">
+    <h3>1. Does this browser have the folder picker?</h3>
+    <div class="res" id="r1">not run</div>
+  </div>
+  <div class="row">
+    <h3>2. Picking the folder</h3>
+    <p>Which folder, and does Chrome say we may write to it.</p>
+    <div class="res" id="r2">not run</div>
+  </div>
+  <div class="row">
+    <h3>3. A plain text file</h3>
+    <p>If this fails, the folder itself is the problem — where it is, or who owns it.</p>
+    <div class="res" id="r3">not run</div>
+  </div>
+  <div class="row">
+    <h3>4. A small email file (.eml)</h3>
+    <p>If 3 works and this does not, Chrome is refusing the file <i>type</i>, not the folder.
+       That is the answer that changes what we build.</p>
+    <div class="res" id="r4">not run</div>
+  </div>
+  <div class="row">
+    <h3>5. A real-sized email (about 500 KB)</h3>
+    <p>A draft with a calendar in it is this big. Size can fail where a tiny one passes.</p>
+    <div class="res" id="r5">not run</div>
+  </div>
+  <div class="row">
+    <h3>6. Two in a row</h3>
+    <p>The run writes twenty-nine. This checks the second one does not need a fresh click.</p>
+    <div class="res" id="r6">not run</div>
+  </div>
+  <div class="row">
+    <h3>7. Reading one back</h3>
+    <p>Written is not the same as kept — some setups accept the write and remove the file.</p>
+    <div class="res" id="r7">not run</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin:0 0 6px;font-size:15px">Send me this</h3>
+  <textarea id="out" readonly></textarea>
+  <button class="go" id="copy" style="margin-top:10px">Copy the results</button>
+</div>
+
+</div>
+
+<script>
+(function(){
+  const results = {};
+  const set = (id, key, cls, text) => {
+    const el = document.getElementById(id);
+    el.className = 'res';
+    el.innerHTML = '<span class="' + cls + '">'
+      + (cls === 'ok' ? 'WORKS' : cls === 'no' ? 'FAILED' : '…') + '</span> ' + text;
+    results[key] = (cls === 'ok' ? 'works' : cls === 'no' ? 'FAILED' : 'waiting') + ' — ' + text;
+    render();
+  };
+  const render = () => {
+    document.getElementById('out').value =
+      'Drafts folder check — ' + new Date().toLocaleString() + '\n'
+      + 'browser: ' + navigator.userAgent + '\n\n'
+      + ['picker','folder','txt','eml','big','second','readback']
+          .map(k => k + ': ' + (results[k] || 'not run')).join('\n');
+  };
+
+  // The exact complaint, not a tidied-up version of it.
+  const why = (e) => {
+    if(!e) return 'no reason given';
+    const name = e.name || 'Error';
+    const msg = e.message || String(e);
+    return name + ': ' + msg;
+  };
+
+  async function writeFile(dir, name, body, type){
+    const f = new File([body], name, { type: type });
+    const h = await dir.getFileHandle(name, { create: true });
+    const w = await h.createWritable();
+    await w.write(f);
+    await w.close();
+    return h;
+  }
+
+  const EML = [
+    'To: test@example.com',
+    'Subject: Brown Haven drafts folder test',
+    'X-Unsent: 1',
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset="utf-8"',
+    '',
+    'If you are reading this in Outlook, writing drafts into a folder works.',
+    ''
+  ].join('\r\n');
+
+  document.getElementById('run').addEventListener('click', async () => {
+    const btn = document.getElementById('run');
+    btn.disabled = true;
+
+    // 1 — the picker
+    if(typeof window.showDirectoryPicker !== 'function'){
+      set('r1','picker','no','this browser has no folder picker at all '
+        + '(Chrome and Edge on a computer have one; Firefox and Safari do not)');
+      btn.disabled = false; return;
+    }
+    set('r1','picker','ok','the folder picker is here');
+
+    // 2 — pick it, and ask what we are allowed to do
+    let dir = null;
+    set('r2','folder','wait','waiting for you to pick a folder…');
+    try {
+      dir = await window.showDirectoryPicker({ mode: 'readwrite', id: 'bh-drafts-check' });
+    } catch(e){
+      set('r2','folder','no','no folder picked (' + why(e) + ')');
+      btn.disabled = false; return;
+    }
+    let perm = 'unknown';
+    try { if(dir.queryPermission) perm = await dir.queryPermission({ mode: 'readwrite' }); }
+    catch(e){ perm = 'could not ask (' + why(e) + ')'; }
+    set('r2','folder', perm === 'granted' ? 'ok' : 'no',
+      'folder "' + dir.name + '", write permission: ' + perm);
+
+    // 3 — a plain file
+    try { await writeFile(dir, 'bh_test.txt', 'hello', 'text/plain');
+      set('r3','txt','ok','bh_test.txt went in');
+    } catch(e){ set('r3','txt','no', why(e)); }
+
+    // 4 — the same thing, but an email
+    try { await writeFile(dir, 'bh_test.eml', EML, 'message/rfc822');
+      set('r4','eml','ok','bh_test.eml went in');
+    } catch(e){ set('r4','eml','no', why(e)); }
+
+    // 5 — the size a real draft is
+    const pad = 'x'.repeat(500 * 1024);
+    try { await writeFile(dir, 'bh_test_big.eml', EML + '\r\n' + pad, 'message/rfc822');
+      set('r5','big','ok','a 500 KB .eml went in');
+    } catch(e){ set('r5','big','no', why(e)); }
+
+    // 6 — one after another, no new click in between
+    try {
+      await writeFile(dir, 'bh_test_2.eml', EML, 'message/rfc822');
+      await writeFile(dir, 'bh_test_3.eml', EML, 'message/rfc822');
+      set('r6','second','ok','two more went in without asking again');
+    } catch(e){ set('r6','second','no', why(e)); }
+
+    // 7 — is it still there?
+    try {
+      const h = await dir.getFileHandle('bh_test.eml');
+      const f = await h.getFile();
+      set('r7','readback', f.size > 0 ? 'ok' : 'no',
+        'bh_test.eml is on disk, ' + f.size + ' bytes');
+    } catch(e){ set('r7','readback','no','could not read it back — ' + why(e)); }
+
+    btn.disabled = false;
+  });
+
+  document.getElementById('copy').addEventListener('click', () => {
+    const t = document.getElementById('out');
+    t.select();
+    try { navigator.clipboard.writeText(t.value); } catch(e){ try { document.execCommand('copy'); } catch(_){} }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
