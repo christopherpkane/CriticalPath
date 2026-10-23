@@ -2099,7 +2099,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-10-18 l</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-10-23 n</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -4024,7 +4024,11 @@ create policy "app access" on critical_path
   // Drawn directly on a <canvas> rather than screenshotting the DOM, so the file stays
   // self-contained (no CDN library to fetch) and still works opened straight from disk
   // with no internet connection.
-  const PNG_W = 1040, PNG_PAD = 26, PNG_SCALE = 3;
+  // Drawn at twice the size it is shown at, which is enough for enlarging and for
+  // print, and half the bytes of the three times it used to be. Those bytes are the
+  // reason a run of thirty takes minutes to reach everybody's inbox rather than
+  // seconds: the calendar travels inside every message.
+  const PNG_W = 1040, PNG_PAD = 26, PNG_SCALE = 2;
   const FONT = '"Segoe UI", system-ui, -apple-system, sans-serif';
 
   function mixWhite(hex, amt){
@@ -5972,6 +5976,11 @@ create policy "app access" on critical_path
     return /^[\x20-\x7E]*$/.test(str) ? str : `=?UTF-8?B?${b64Text(str)}?=`;
   }
 
+  // How wide the calendar is DRAWN in the message. Not how big the picture is - that
+  // stays high resolution, so enlarging it or printing it is still sharp. Comfortable in
+  // a reading pane and narrow enough that nothing has to be scaled down to fit.
+  const EMAIL_PIC_W = 760;
+
   async function buildEml(o){
     const file = await pngFileEventually(o.p, o.variant);
     if(!file) return null;
@@ -5995,13 +6004,14 @@ create policy "app access" on critical_path
       const written = !!(o.lead && /\n/.test(o.lead));
       const leadHtml = !o.lead ? ''
         : written
-          ? `<pre style="font:13px Consolas,'Courier New',monospace;color:#14161a;`
+          ? `<pre style="font:14px/1.5 Consolas,'Courier New',monospace;color:#14161a;`
             + `margin:22px 0 0 0;white-space:pre-wrap">${esc(o.lead)}</pre>`
           : `<p style="font:14px Segoe UI,Arial,sans-serif;color:#14161a;margin:0 0 14px 0">`
             + `${esc(o.lead)}</p>`;
 
       let body = '<html><head><meta charset="utf-8"></head>'
-        + '<body style="margin:0;padding:0;background:#ffffff">'
+        + `<body style="margin:0;padding:0;background:#ffffff;`
+        + `font-family:Segoe UI,Arial,sans-serif"><div style="max-width:${EMAIL_PIC_W}px">`
         + (written ? '' : leadHtml);
       for(let i = 0; i < pics.length; i++){
         const cid = `calendar${i}@brownhavenhomes`;
@@ -6011,8 +6021,13 @@ create policy "app access" on critical_path
           body += `<p style="font:700 16px Segoe UI,Arial,sans-serif;color:#14161a;`
                + `margin:${i ? '26' : '0'}px 0 6px 0">${esc(pics[i].label)}</p>`;
         }
+        // width="..." as an ATTRIBUTE, not just in the style. Outlook on Windows draws
+        // email with Word's engine, and that engine ignores max-width and uses the
+        // picture's own pixel size - which for a sharp calendar is about 3000 across.
+        // That is what was blowing the message out and shrinking everything else.
         body += `<img src="cid:${cid}" alt="${esc(pics[i].label || o.subject)}"`
-             + ` style="display:block;width:100%;max-width:1040px;height:auto">`;
+             + ` width="${EMAIL_PIC_W}"`
+             + ` style="display:block;width:${EMAIL_PIC_W}px;max-width:100%;height:auto">`;
         parts.push(
           `--${bnd}`,
           `Content-Type: image/png; name="${f.name}"`,
@@ -6024,7 +6039,7 @@ create policy "app access" on critical_path
         );
       }
       if(written) body += leadHtml;          // the week in words, under the calendar
-      body += '</body></html>';
+      body += '</div></body></html>';
       const rel = [
         `To: ${o.to}`,
         `Subject: ${mimeHeader(o.subject)}`,
