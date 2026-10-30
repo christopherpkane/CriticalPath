@@ -2099,7 +2099,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-10-23 n</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-10-30 p</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -3065,6 +3065,68 @@ create policy "app access" on critical_path
     return ids;
   }
 
+  // ---------- writing without stepping on somebody else ----------
+  // Six attempts. A genuine collision resolves on the second; anything that needs more
+  // than two is a sign of something worth seeing, which is why running out is reported
+  // rather than swallowed.
+  const WRITE_TRIES = 6;
+
+  // One record, written only if the stored copy is still the one we last read. Returns
+  // whether it landed, so the caller knows not to mark it saved if it did not.
+  async function writeRowSafely(id){
+    for(let attempt = 0; attempt < WRITE_TRIES; attempt++){
+      const expected = remoteStamps[id];
+      const row = await rowFor(id);
+
+      // Never seen it stored, so there is nothing to collide with yet. An ordinary
+      // upsert: if somebody else created it first, the next poll merges the two.
+      if(!expected){
+        const res = await cloudFetch(`${TABLE}?select=id,updated_at`, {
+          method: 'POST',
+          headers: cloudHeaders({ 'Prefer': 'resolution=merge-duplicates,return=representation' }),
+          body: JSON.stringify([row])
+        });
+        let back = null;
+        try { back = await res.json(); } catch(_){ back = null; }
+        remoteStamps[id] = (Array.isArray(back) && back[0] && back[0].updated_at) || row.updated_at;
+        return true;
+      }
+
+      // The conditional write. updated_at=eq.<what we read> is the whole of it: the
+      // database itself refuses a write aimed at a version that no longer exists.
+      const where = `${TABLE}?id=eq.${encodeURIComponent(id)}`
+                  + `&updated_at=eq.${encodeURIComponent(expected)}&select=id,updated_at`;
+      const res = await cloudFetch(where, {
+        method: 'PATCH',
+        headers: cloudHeaders({ 'Prefer': 'return=representation' }),
+        body: JSON.stringify({ data: row.data, updated_at: row.updated_at })
+      });
+      let back = null;
+      try { back = await res.json(); } catch(_){ back = null; }
+      if(Array.isArray(back) && back.length){
+        remoteStamps[id] = (back[0] && back[0].updated_at) || row.updated_at;
+        return true;
+      }
+
+      // Nothing matched. Either somebody wrote first, or the row has been deleted.
+      let there = null;
+      try {
+        const look = await cloudFetch(
+          `${TABLE}?select=id,updated_at&id=eq.${encodeURIComponent(id)}`,
+          { headers: cloudHeaders() });
+        there = await look.json();
+      } catch(_){ there = null; }
+
+      if(!Array.isArray(there) || !there.length){
+        delete remoteStamps[id];        // gone from the table - put ours back as new
+        continue;
+      }
+      // Somebody got there first. Take in what they did, then go round with both.
+      await mergeBeforeWrite([id]);
+    }
+    return false;
+  }
+
   async function rowFor(id){
     const raw = rowRaw(id);
     const data = (cryptoState === 'unlocked' && cryptoKey) ? await encryptValue(raw) : raw;
@@ -3193,30 +3255,37 @@ create policy "app access" on critical_path
       if(ids.length){
         // Take in anything stored since we last looked, so what goes up carries both
         // people's work rather than replacing theirs with our older copy.
+        // Take in anything stored since we last looked, so what goes up carries both
+        // people's work rather than replacing theirs with our older copy. The write
+        // itself checks again, record by record, and will not land on a version it has
+        // not seen.
         await mergeBeforeWrite(ids);
-        const rows = await Promise.all(ids.map(rowFor));
-        // Ask for the stored rows back, so the timestamp kept is the one the database
-        // wrote. Keeping our own instead meant it never matched what the next poll read,
-        // and every poll then re-applied this row on top of whatever was being typed.
-        const wrote = await cloudFetch(`${TABLE}?select=id,updated_at`, {
-          method: 'POST',
-          headers: cloudHeaders({ 'Prefer': 'resolution=merge-duplicates,return=representation' }),
-          body: JSON.stringify(rows)
-        });
-        let back = null;
-        try { back = await wrote.json(); } catch(_){ back = null; }
-        if(Array.isArray(back) && back.length){
-          back.forEach(r => { if(r && r.id) remoteStamps[r.id] = r.updated_at; });
-        } else {
-          rows.forEach(r => { remoteStamps[r.id] = r.updated_at; });
+        const landed = [], stuck = [];
+        for(const id of ids){
+          let good = false;
+          try { good = await writeRowSafely(id); } catch(_){ good = false; }
+          (good ? landed : stuck).push(id);
         }
+
+        // A record that would not land is NOT saved, and must not be treated as if it
+        // were. Back on the queue, still marked as ours, and said out loud.
+        stuck.forEach(id => { pendingSaves.add(id); localDirty.add(id); });
+        if(stuck.length){
+          historySays(stuck.length === 1
+            ? `${clashWhere(stuck[0], []) || 'A board'} could not be saved just now — somebody `
+              + `else is working on it. Your change is still on screen and will go again in a moment.`
+            : `${stuck.length} boards could not be saved just now — somebody else is working on `
+              + `them. Your changes are still on screen and will go again in a moment.`, 9000);
+        }
+
         // Safely stored — unless something has been typed since this write went out, in
         // which case it stays held back for the next one.
-        ids.forEach(id => { if(!pendingSaves.has(id)) localDirty.delete(id); });
+        landed.forEach(id => { if(!pendingSaves.has(id)) localDirty.delete(id); });
         // Stored and local now agree, so a later queue of this record writes nothing
         // unless it really changes again.
-        noteSent(ids.filter(id => !pendingSaves.has(id)));
+        noteSent(landed.filter(id => !pendingSaves.has(id)));
         queued.forEach(id => { if(!ids.includes(id) && !pendingSaves.has(id)) localDirty.delete(id); });
+        if(stuck.length) throw new Error('retry: ' + stuck.join(','));
       }
       for(const id of dels){
         await cloudFetch(`${TABLE}?id=eq.${encodeURIComponent(id)}`,
