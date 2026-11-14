@@ -742,6 +742,17 @@
   .send-all .all-skip b { color: var(--text-secondary); font-weight: 600; }
   .send-all .all-folder { font-size: 12.5px; padding: 6px 12px; }
   .send-all .all-folder-note { font-size: 12.5px; color: var(--text-muted); flex: 1 1 200px; }
+  .cm-intro { font-size: 13px; color: var(--text-secondary); margin: 0 0 14px 0; max-width: 760px; }
+  .cm-label { display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary);
+              text-transform: uppercase; letter-spacing: .02em; margin: 0 0 5px 0; }
+  .cm-input, .cm-text {
+    font-family: inherit; font-size: 13.5px; width: 100%; max-width: 760px;
+    padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--page-plane); color: var(--text-primary);
+  }
+  .cm-text { line-height: 1.55; resize: vertical; min-height: 140px; }
+  .cm-input:focus, .cm-text:focus { outline: none; border-color: var(--series-1); }
+  .cm-gap { height: 12px; }
   .send-all .all-folder-note b { color: var(--text-secondary); }
   /* The queue card is the one from the Calendar page, because it is the one he knows. */
   .send-all .jv-queue { flex: 1 1 100%; margin-top: 4px; }
@@ -2053,6 +2064,42 @@
       <button type="button" class="help-dots" title="What this is for" aria-label="What this is for" aria-expanded="false">•••</button><p class="info-note" style="margin-top:4px" id="sendHowNote" hidden="" data-help-folded="1"><b>Text It</b> opens Phone Link with the number dialled and this week typed out; <b>Email It</b> opens Outlook addressed with all four weeks. Both copy the schedule picture at the same moment — click inside the message and press <b>Ctrl+V</b> to attach it. Windows gives a web page no way to attach a file to an addressed message, so that one keystroke is the shortcut.</p>
     </div>
 
+    <div class="card" id="cmCard">
+      <h2>Custom Message</h2>
+      <p class="cm-intro">Something of your own to every trade partner — no schedule in it. One email
+        each, so nobody sees anybody else's address and a reply comes back to you alone. Built exactly
+        the way the schedules are: into your drafts folder, then <b>Load into Outlook</b>.</p>
+
+      <label class="cm-label" for="cmSubject">Subject</label>
+      <input id="cmSubject" class="cm-input" type="text"
+             placeholder="No work Thursday — Thanksgiving"
+             autocomplete="off" autocapitalize="off" data-lpignore="true" data-1p-ignore=""
+             data-bwignore="" data-form-type="other" data-nofill="1">
+      <div class="cm-gap"></div>
+      <label class="cm-label" for="cmBody">Message</label>
+      <textarea id="cmBody" class="cm-text" rows="8"
+                placeholder="Type what you want to say. It goes out exactly as written."
+                autocomplete="off" data-lpignore="true" data-1p-ignore="" data-nofill="1"></textarea>
+
+      <div class="send-all" id="cmRow">
+        <button class="primary send-big" id="cmSendBtn">
+          <span class="send-ico">✉️</span><span><b>Send to Every Trade Partner</b><small id="cmLabel">working out who</small></span>
+        </button>
+        <span class="all-note" id="cmNote"></span>
+        <button type="button" class="all-folder" id="cmStop" hidden="">Stop</button>
+        <button type="button" class="all-folder" id="cmFolder" title="Write the drafts into a folder instead of downloading them">📁 Drafts folder…</button>
+        <span class="all-folder-note" id="cmFolderNote"></span>
+        <p class="all-prog" id="cmProg"></p>
+      </div>
+
+      <button type="button" class="help-dots" title="What this is for" aria-label="What this is for" aria-expanded="false">•••</button><p class="info-note" hidden="" data-help-folded="1">
+        Goes to every trade partner with an address on file, whether or not they have work on the
+        four weeks — a message about the office being shut is for all of them, not just the ones
+        who happen to be busy. Nothing is sent from here: the drafts land in your folder and you
+        press Send in Outlook, the same as for a schedule.
+      </p>
+    </div>
+
     <div class="card">
       <h2>Download the Images</h2>
       <div class="export-controls">
@@ -2099,7 +2146,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-10-30 p</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-11-13 q</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -5744,6 +5791,7 @@ create policy "app access" on critical_path
     document.getElementById('emailToLabel').textContent =
       label(emails, 'email addresses', 'nobody ticked has an email');
     emailAllSync();
+    cmSync();
     document.getElementById('sendTo').innerHTML = anyContact
       ? (chosenContacts(p).length
           ? `Sending to <b>${esc(chosenContacts(p).map(c => c.name || '(no name)').join(', '))}</b>`
@@ -6051,6 +6099,26 @@ create policy "app access" on critical_path
   const EMAIL_PIC_W = 760;
 
   async function buildEml(o){
+    // A message with nothing but words in it. No picture to fetch, so none of the
+    // multipart machinery below applies - a plain HTML message and done.
+    if(o.plain){
+      const html = '<html><head><meta charset="utf-8"></head>'
+        + `<body style="margin:0;padding:0;background:#ffffff">`
+        + `<div style="max-width:${EMAIL_PIC_W}px;font:14px/1.55 Segoe UI,Arial,sans-serif;`
+        + `color:#14161a;white-space:pre-wrap">${esc(o.text)}</div>`
+        + '</body></html>';
+      const eml = [
+        `To: ${o.to}`,
+        `Subject: ${mimeHeader(o.subject)}`,
+        'X-Unsent: 1',
+        'MIME-Version: 1.0',
+        'Content-Type: text/html; charset="utf-8"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        wrap76(b64Text(html))
+      ].join('\r\n');
+      return new File([eml], o.filename || 'message.eml', { type: 'message/rfc822' });
+    }
     const file = await pngFileEventually(o.p, o.variant);
     if(!file) return null;
     const png = b64(new Uint8Array(await file.arrayBuffer()));
@@ -6465,19 +6533,22 @@ create policy "app access" on critical_path
 
   // Said plainly, because which of the two is happening decides whether Chrome is about
   // to ask you to Keep twenty-nine files.
+  // Both cards use the same folder, so both say the same thing about it.
   function emailAllFolderNote(){
-    const el = document.getElementById('emailAllFolderNote');
-    const btn = document.getElementById('emailAllFolder');
-    if(!el) return;
-    if(!CAN_FOLDER){
-      el.innerHTML = 'drafts download, and Chrome asks you to Keep each one';
-      if(btn) btn.hidden = true;
-      return;
-    }
-    el.innerHTML = draftFolderLabel()
-      ? `writing drafts into <b>${esc(draftFolderLabel())}</b> \u2014 no download, no warning`
-      : 'drafts download at the moment, which is what makes Chrome ask you to Keep them';
-    if(btn) btn.textContent = draftFolderLabel() ? '\u{1f4c1} Change folder' : '\u{1f4c1} Drafts folder\u2026';
+    [['emailAllFolderNote', 'emailAllFolder'], ['cmFolderNote', 'cmFolder']].forEach(([noteId, btnId]) => {
+      const el = document.getElementById(noteId);
+      const btn = document.getElementById(btnId);
+      if(!el) return;
+      if(!CAN_FOLDER){
+        el.innerHTML = 'drafts download, and Chrome asks you to Keep each one';
+        if(btn) btn.hidden = true;
+        return;
+      }
+      el.innerHTML = draftFolderLabel()
+        ? `writing drafts into <b>${esc(draftFolderLabel())}</b> \u2014 no download, no warning`
+        : 'drafts download at the moment, which is what makes Chrome ask you to Keep them';
+      if(btn) btn.textContent = draftFolderLabel() ? '\u{1f4c1} Change folder' : '\u{1f4c1} Drafts folder\u2026';
+    });
   }
 
   // Every one that is left out, by name, under the reason it was left out for. The old
@@ -6721,6 +6792,145 @@ create policy "app access" on critical_path
       // the next trade's calendar starts drawing while this one is being read
       if(EX_QUEUE && EX_QUEUE.left.length) preparePng(EX_QUEUE.left[0].p, 'full');
     });
+  });
+
+  // ---------- a message of your own, to all of them ----------
+  // Deliberately not the same list as a schedule. A schedule is only worth sending to a
+  // trade with work on the four weeks; "no work Thursday" is for every one of them.
+  function cmTargets(){
+    const live = [], skip = [];
+    sortedPartnerIds().forEach(id => {
+      const p = PARTNERS[id];
+      if(!p) return;
+      const emails = chosenEmails(p);
+      if(emails.length) live.push({ p: p, emails: emails });
+      else {
+        const all = contactsFor(p);
+        skip.push({ p: p, why: all.tp.some(c => c.email)
+            ? 'has an address, but nobody is ticked on the schedule card above'
+            : (all.cl.some(c => c.email) ? 'its only address is under Brown Haven contacts'
+                                         : 'no email on file') });
+      }
+    });
+    return { live: live, skip: skip };
+  }
+
+  function cmSay(msg, kind){
+    const el = document.getElementById('cmProg');
+    if(!el) return;
+    el.textContent = msg || '';
+    el.className = 'all-prog' + (kind ? ' ' + kind : '');
+  }
+
+  function cmSync(){
+    const btn = document.getElementById('cmSendBtn');
+    const lab = document.getElementById('cmLabel');
+    const note = document.getElementById('cmNote');
+    if(!btn || !lab || !note) return;
+    const { live, skip } = cmTargets();
+    btn.disabled = !live.length;
+    lab.textContent = live.length
+      ? `${live.length} trade partner${live.length === 1 ? '' : 's'}, one email each`
+      : 'nobody has an email on file';
+    note.innerHTML = live.length
+      ? `Writes <b>${live.length}</b> separate email${live.length === 1 ? '' : 's'}, one per trade `
+        + `partner, each with only what you typed in it. Every trade with an address gets it, `
+        + `whether or not they have work on the board.`
+        + emailAllSkipNote(skip)
+      : 'No trade partner has an email address on file.';
+    emailAllFolderNote();
+  }
+
+  let CM_RUNNING = false, CM_ABORT = false;
+
+  async function cmRunAll(){
+    if(CM_RUNNING) return;
+    const subject = (document.getElementById('cmSubject').value || '').trim();
+    const message = (document.getElementById('cmBody').value || '').trim();
+    if(!subject){ cmSay('Give it a subject first \u2014 an email with no subject reads like junk.', 'bad'); return; }
+    if(!message){ cmSay('There is no message to send yet.', 'bad'); return; }
+
+    const { live } = cmTargets();
+    if(!live.length) return;
+
+    if(CAN_FOLDER && !draftDir){
+      cmSay('Pick a folder for the drafts \u2014 that is what stops Chrome asking about each file. '
+        + 'Close the picker and they will come as one zip instead.');
+      await pickDraftFolder();
+      emailAllFolderNote();
+    }
+
+    CM_RUNNING = true; CM_ABORT = false;
+    const stop = document.getElementById('cmStop');
+    const btn = document.getElementById('cmSendBtn');
+    if(stop) stop.hidden = false;
+    if(btn) btn.disabled = true;
+
+    const body = message + '\n\n\u2014 Brown Haven Homes, Asheville';
+    const forZip = [], wrote = [];
+    let useFolder = !!draftDir, folderWhy = '';
+
+    for(let i = 0; i < live.length && !CM_ABORT; i++){
+      const p = live[i].p, to = live[i].emails;
+      cmSay(`${i + 1} of ${live.length} \u2014 ${p.name}\u2026`);
+      const safe = String(p.name || 'trade').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '_');
+      let draft = null;
+      try {
+        draft = await buildEml({
+          plain: true, to: to.join(', '), subject: subject, text: body,
+          filename: `${safe}_message_${toISODate(new Date())}.eml`
+        });
+      } catch(_){ draft = null; }
+      if(!draft) continue;
+
+      if(useFolder){
+        const put = await writeToDraftFolder(draft);
+        if(put){ wrote.push(p.name); continue; }
+        useFolder = false;
+        folderWhy = DRAFT_WRITE_WHY || 'no reason given';
+      }
+      forZip.push({ name: draft.name, blob: draft });
+    }
+
+    CM_RUNNING = false;
+    if(stop) stop.hidden = true;
+    if(btn) btn.disabled = false;
+    cmSync();
+
+    let zipName = '';
+    if(forZip.length){
+      try {
+        const zip = await zipOf(forZip, `Trade_message_${toISODate(new Date())}.zip`);
+        downloadFile(zip);
+        zipName = zip.name;
+      } catch(e){
+        cmSay(`Built ${forZip.length} but could not put them in one file `
+          + `(${(e && e.message) || e}).`, 'bad');
+        return;
+      }
+    }
+
+    const bits = [];
+    if(wrote.length) bits.push(`${wrote.length} written into your ${draftFolderLabel()} folder`);
+    if(zipName) bits.push(`${forZip.length} in ${zipName}`);
+    let msg = (CM_ABORT ? 'Stopped early. ' : '') + (bits.length ? bits.join(', ') + '. ' : 'Nothing was built. ');
+    if(zipName) msg += 'Chrome may ask about that one file \u2014 click Keep, then open the zip. ';
+    else if(wrote.length) msg += 'No download, no question. ';
+    if(wrote.length || zipName) msg += 'Run Load into Outlook, then press Send on each. ';
+    if(folderWhy) msg += `Your folder stopped taking them partway through (${folderWhy}), so the rest went into the zip.`;
+    cmSay(msg.trim(), folderWhy ? 'bad' : 'ok');
+  }
+
+  document.getElementById('cmSendBtn').addEventListener('click', cmRunAll);
+  document.getElementById('cmStop').addEventListener('click', () => {
+    if(CM_RUNNING){ CM_ABORT = true; cmSay('Stopping after this one\u2026'); }
+  });
+  document.getElementById('cmFolder').addEventListener('click', async () => {
+    if(await pickDraftFolder()){
+      emailAllFolderNote();
+      cmSay(`Drafts will be written into ${draftFolderLabel()} from now on \u2014 no download, `
+        + `no Keep question.`, 'ok');
+    }
   });
 
   document.getElementById('copyImageBtn').addEventListener('click', async () => {
