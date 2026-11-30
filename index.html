@@ -503,6 +503,11 @@
                 color: var(--text-secondary); }
   .jd-town li { padding: 1px 0; }
   .jd-town li.shut { color: var(--text-muted); }
+  /* The name carries the link, so it has to still read as the name - the app's own
+     colour, no underline until you are on it. */
+  .jd-town li a.jd-dir { color: inherit; text-decoration: none;
+      text-decoration-color: var(--text-muted); }
+  .jd-town li a.jd-dir:hover { color: var(--series-1); text-decoration: underline; }
   .jd-town.vague { border-style: dashed; }
   .jd-nowhere { flex-basis: 100%; margin: 3px 0 0 2px; font-size: 12.5px; color: var(--text-muted); }
   /* Under the job name, a link and nothing else. The address it opens is the hover. */
@@ -1561,6 +1566,14 @@
   .co-sec { display: flex; align-items: baseline; gap: 9px; margin: 16px 0 8px 2px; }
   .co-sec:first-of-type { margin-top: 2px; }
   .co-sec h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary); }
+  /* Folded shut to begin with. The table only ever grows and nobody reads it twice, but
+     the count beside it stays on show so a folded table never reads as a lost one. */
+  .co-fold { display: flex; align-items: baseline; gap: 7px; padding: 0; background: none;
+             border: 0; cursor: pointer; font: inherit; color: inherit; }
+  .co-fold .chev { color: var(--text-muted); transition: transform .15s; font-size: 11px; }
+  .co-fold[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .co-fold:hover, .co-fold:hover .chev { color: var(--series-1); }
+  .co-wrap[hidden] { display: none; }
   .co-sec .count { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .co-table.slim { min-width: 640px; }
   .co-off { display: block; font-size: 10.5px; font-weight: 500; color: var(--text-muted); margin-top: 2px; }
@@ -1972,7 +1985,11 @@
         few ZIPs cross a county line and those cards show both names, because on one of
         those addresses the ZIP on its own cannot settle it. A ZIP outside the Carolinas,
         Georgia and Tennessee has no county to file under, so it keeps a dashed card of its
-        own under the town or the ZIP. The address itself is typed in the
+        own under the town or the ZIP. Only houses still running are on these cards — close
+        one out, or take it off the <b>Job list</b>, and it drops off here and lives in
+        <b>Closed out</b> below instead, which stays folded until you open it. Each job
+        name is a link: press it and Google Maps opens with directions to that house, and
+        hovering it shows the address without printing it on every line. The address itself is typed in the
         <b>New job</b> form when the house first goes on the board, or afterwards from the
         <b>Job list</b> on the Schedule tab — press the pencil beside a job and a box for it
         sits next to the name. Down in the table each house shows a
@@ -1991,8 +2008,13 @@
     </div>
     <div class="co-sec"><h3>Active jobs</h3><span class="count" id="coOpenCount"></span></div>
     <div class="co-wrap"><table class="co-table slim" id="coTable"></table></div>
-    <div class="co-sec"><h3>Closed out</h3><span class="count" id="coDoneCount"></span></div>
-    <div class="co-wrap"><table class="co-table" id="coDoneTable"></table></div>
+    <div class="co-sec">
+      <h3><button type="button" class="co-fold" id="coDoneFold" aria-expanded="false"
+              aria-controls="coDoneWrap" title="Show or hide the finished houses"
+              ><span class="chev">▸</span>Closed out</button></h3>
+      <span class="count" id="coDoneCount"></span>
+    </div>
+    <div class="co-wrap" id="coDoneWrap" hidden=""><table class="co-table" id="coDoneTable"></table></div>
     <button type="button" class="help-dots" title="What this is for" aria-label="What this is for" aria-expanded="false">•••</button><p class="info-note" hidden="" data-help-folded="1">
       Construction days are counted the way the cycle-time column does — plain calendar days
       from the grading start to the day you close the job out, with the working days beside
@@ -2175,7 +2197,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-11-30 t</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-11-30 v</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -11110,8 +11132,19 @@ create policy "app access" on critical_path
       return { key: k, label: j.label, cl: j.cl || '', addr: p.addr || '',
                lat: jdNum(p.lat), lon: jdNum(p.lon),
                approx: !!p.approx, found: p.found || '',
-               closed: !!(j.row && j.row.closed) };
+               closed: !!(j.row && j.row.closed),
+               // Finished and taken off the list are two separate switches, and a house
+               // can have one without the other. Both say the same thing about whether
+               // it is still work: it is not.
+               off: !!j.off || isRetired(j.label) };
     });
+  }
+
+  // The houses still running. Where the jobs are is a picture of what is live, so a
+  // closed-out or retired one drops off it - the Closed out table underneath is where
+  // those live, with their dates, and nothing is removed from there.
+  function jdLive(){
+    return jdJobs().filter(j => !j.closed && !j.off);
   }
 
   function jdSet(key, patch){
@@ -11193,7 +11226,7 @@ create policy "app access" on critical_path
   function jdRenderGroups(){
     const el = document.getElementById('jdGroups');
     if(!el) return;
-    const jobs = jdJobs();
+    const jobs = jdLive();
     const bins = new Map();
     let blank = 0, vague = [];
     jobs.forEach(j => {
@@ -11229,8 +11262,16 @@ create policy "app access" on critical_path
       el.innerHTML = '<span class="jd-none">No jobs on the board yet.</span>';
       return;
     }
+    // The name is the link - the same one the tables below carry, so a house opens the
+    // same way wherever you meet it. No address typed in yet and it stays plain text,
+    // because a link that goes nowhere is worse than no link at all.
+    const nameOf = j => j.addr
+      ? `<a class="jd-dir" target="_blank" rel="noopener" title="${esc(j.addr)} \u2014 opens directions"
+            href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(j.addr)}"
+            >${esc(j.label)}</a>`
+      : esc(j.label);
     const list = arr => `<ul>${arr.slice().sort((a, b) => a.label.localeCompare(b.label)).map(j =>
-          `<li${j.closed ? ' class="shut"' : ''}>${esc(j.label)}${j.cl ? ' \u00b7 ' + esc(j.cl) : ''}`
+          `<li${j.closed ? ' class="shut"' : ''}>${nameOf(j)}${j.cl ? ' \u00b7 ' + esc(j.cl) : ''}`
           + (j.where ? `<span class="pl"> \u00b7 ${esc(j.where)}</span>` : '')
           + `${j.closed ? ' \u00b7 closed out' : ''}</li>`).join('')}</ul>`;
     const card = g => {
@@ -11262,7 +11303,9 @@ create policy "app access" on critical_path
   function jdRenderSum(){
     const el = document.getElementById('jdSum');
     if(!el) return;
-    const jobs = jdJobs();
+    const all = jdJobs();
+    const jobs = all.filter(j => !j.closed && !j.off);
+    const done = all.length - jobs.length;
     const addr = jobs.filter(j => j.addr).length;
     // Counted the same way the cards are grouped, so the number and the panel agree.
     const counties = new Set(), loose = new Set();
@@ -11275,8 +11318,32 @@ create policy "app access" on critical_path
     });
     el.textContent = `${jobs.length} job${jobs.length === 1 ? '' : 's'} \u00b7 ${addr} with an address `
       + `\u00b7 ${counties.size} count${counties.size === 1 ? 'y' : 'ies'}`
-      + (loose.size ? ` \u00b7 ${loose.size} with no county` : '');
+      + (loose.size ? ` \u00b7 ${loose.size} with no county` : '')
+      // Said out loud rather than left to be noticed. A number that quietly drops by six
+      // is a number nobody trusts again.
+      + (done ? ` \u00b7 ${done} finished, not shown` : '');
   }
+
+  // Remembered the same way the dashboard fold is, so somebody who wants the finished
+  // houses in front of them only has to say so once.
+  const CO_DONE_KEY = 'brownhaven.criticalpath.codonefold';
+  (function(){
+    const btn = document.getElementById('coDoneFold');
+    const wrap = document.getElementById('coDoneWrap');
+    if(!btn || !wrap) return;
+    let open = false;
+    try { open = window.localStorage.getItem(CO_DONE_KEY) === '1'; } catch(_){}
+    const set = (on) => {
+      wrap.hidden = !on;
+      btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+    };
+    set(open);
+    btn.addEventListener('click', () => {
+      open = !open;
+      try { window.localStorage.setItem(CO_DONE_KEY, open ? '1' : '0'); } catch(_){}
+      set(open);
+    });
+  })();
 
   // Built once and then left alone — a table that rebuilds under you is a table you
   // cannot type an address into.
