@@ -1,8 +1,9 @@
-# Load the schedule drafts into Outlook.
+# Load the drafts into Outlook.
 #
-# The tracker writes one .eml per trade partner. Each is a finished message - addressed,
-# written, with the calendar in it - and opening 29 of them by hand is the tedious part.
-# This hands the folder to Outlook in one go.
+# The tracker writes one .eml per trade partner, from either card on Send Schedule: a
+# schedule with the calendar in it, or a message of your own with no picture at all.
+# Each is finished and addressed, and opening thirty of them by hand is the tedious
+# part. This hands the folder to Outlook in one go.
 #
 # WHY IT DOES NOT JUST OPEN THEM: Outlook's OpenSharedItem, the obvious call, officially
 # reads .ics, .vcf and .msg files only. It happens to read .eml on some builds and answers
@@ -30,6 +31,30 @@ function Decode-Header([string]$v) {
     return $v
 }
 
+# A part's bytes are written in one of a few ways, and the header beside it says which.
+# Everything this tracker writes is base64; the rest is here so an email from anywhere
+# else does not fall over.
+function Decode-Body([string]$body, [string]$enc) {
+    $e = ('' + $enc).Trim().ToLower()
+    if ($e -eq 'base64') {
+        $clean = $body -replace '\s', ''
+        if ($clean -eq '') { return '' }
+        return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($clean))
+    }
+    if ($e -eq 'quoted-printable') {
+        $joined = [regex]::Replace($body, "=\r?\n", '')
+        $bytes = New-Object 'System.Collections.Generic.List[byte]'
+        for ($i = 0; $i -lt $joined.Length; $i++) {
+            if ($joined[$i] -eq '=' -and $i + 2 -lt $joined.Length) {
+                try { $bytes.Add([Convert]::ToByte($joined.Substring($i + 1, 2), 16)); $i += 2; continue } catch { }
+            }
+            $bytes.Add([byte][char]$joined[$i])
+        }
+        return [Text.Encoding]::UTF8.GetString($bytes.ToArray())
+    }
+    return $body          # 7bit, 8bit, binary, or nothing said at all
+}
+
 function Parse-Eml([string]$path) {
     $raw = [IO.File]::ReadAllText($path, [Text.Encoding]::ASCII)
     $split = $raw -split "`r`n`r`n", 2
@@ -41,11 +66,25 @@ function Parse-Eml([string]$path) {
     }
     $ct = $head['content-type']
     if (-not $ct) { throw "no Content-Type header" }
-    if ($ct -notmatch 'boundary="([^"]+)"') { throw "not a multipart message" }
-    $bnd = $Matches[1]
 
     $out = [pscustomobject]@{ To = $head['to']; Subject = (Decode-Header $head['subject'])
                               Html = ''; Text = ''; Images = @() }
+
+    $bnd = $null
+    if ($ct -match 'boundary="([^"]+)"') { $bnd = $Matches[1] }
+    elseif ($ct -match 'boundary=([^;\s]+)') { $bnd = $Matches[1] }
+
+    # A message with nothing but words in it - which is every Custom Message - has no
+    # picture to carry, so it has no parts and no boundary. The headers at the top
+    # describe the whole body and that is the end of it. Insisting on a boundary here
+    # is what threw "not a multipart message" and refused 33 perfectly good messages.
+    if (-not $bnd) {
+        $one = Decode-Body $split[1] $head['content-transfer-encoding']
+        if ($ct -match 'text/plain') { $out.Text = $one } else { $out.Html = $one }
+        if (-not $out.To) { throw "no To: address in the file" }
+        if (-not $out.Html -and -not $out.Text) { throw "no message body could be read" }
+        return $out
+    }
 
     foreach ($chunk in ($split[1] -split [regex]::Escape("--$bnd"))) {
         $c = $chunk.TrimStart("`r", "`n")
@@ -54,10 +93,12 @@ function Parse-Eml([string]$path) {
         if ($bits.Count -lt 2) { continue }
         $ph = $bits[0]; $body = $bits[1] -replace '\s', ''
         if ($body -eq '') { continue }
+        $pe = 'base64'
+        if ($ph -match 'Content-Transfer-Encoding:\s*([^\r\n;]+)') { $pe = $Matches[1].Trim() }
         if ($ph -match 'text/html') {
-            try { $out.Html = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($body)) } catch { }
+            try { $out.Html = Decode-Body $body $pe } catch { }
         } elseif ($ph -match 'text/plain') {
-            try { $out.Text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($body)) } catch { }
+            try { $out.Text = Decode-Body $body $pe } catch { }
         } elseif ($ph -match 'image/png') {
             $cid = ''; if ($ph -match 'Content-ID:\s*<([^>]+)>') { $cid = $Matches[1] }
             $name = 'calendar.png'
@@ -95,7 +136,7 @@ try {
     }
 } catch { $logPath = $null }
 
-Say 'Load the schedule drafts into Outlook' 'Cyan'
+Say 'Load the drafts into Outlook' 'Cyan'
 Line
 
 # ------------------------------------------------------------------ find the drafts
@@ -332,7 +373,7 @@ try {
 Say "  (route: $route)" 'DarkGray'
 
 Line
-Say 'Look in Outlook now. Is that one where you expected it, with the calendar in it?'
+Say 'Look in Outlook now. Is that one where you expected it, and does it read right?'
 Say 'It can take a minute to turn up - the count above is the proof it was saved. If you' 'DarkGray'
 Say 'do not see it yet, search for the subject rather than waiting on the folder list.' 'DarkGray'
 $go = (Read-Host "Enter to do the other $($files.Count - 1), or Q to stop here").Trim().ToUpper()
