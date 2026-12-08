@@ -2197,7 +2197,7 @@
   </div>
 
   <div id="paneSharing" hidden="">
-    <p class="build-stamp">Version <b>2026-11-30 v</b> — if a fix looks missing, check this first,
+    <p class="build-stamp">Version <b>2026-12-08 a</b> — if a fix looks missing, check this first,
       then reload with Ctrl+Shift+R.</p>
     <div class="card" id="sharingConnected">
       <h2>Sharing Is On</h2>
@@ -2810,6 +2810,17 @@ create policy "app access" on critical_path
     el.hidden = false;
     let cls = 'dot-ok', text = 'Shared', bad = false;
 
+    if(CLOUD_ON && !cloudReady && preReady.size){
+      // The window this whole fix is about. Saying "Connecting..." here, while somebody
+      // fills in a week that is going nowhere, is how the work got lost quietly.
+      bad = true; cls = 'dot-bad';
+      text = 'NOT SAVED — still trying to reach the database. Nothing you have typed has '
+           + 'been stored yet. It is held and will go up as soon as the connection is '
+           + 'back — leave this tab open.';
+      el.classList.toggle('sync-bad', bad);
+      el.innerHTML = `<i class="sync-dot ${cls}"></i>${esc(text)}`;
+      return;
+    }
     if(keyDead){
       // Only reachable on a copy with no lock to fall back on — a published page puts the
       // password screen up instead of leaving this sitting here.
@@ -2851,7 +2862,7 @@ create policy "app access" on critical_path
   window.addEventListener('beforeunload', e => {
     // Sharing switched off by a refused key still counts: the work is held, not dropped,
     // and it goes up the moment the password is typed again.
-    if((!CLOUD_ON && !keyDead) || !localDirty.size) return;
+    if((!CLOUD_ON && !keyDead) || (!localDirty.size && !preReady.size)) return;
     e.preventDefault();
     e.returnValue = '';
     return '';
@@ -3040,6 +3051,11 @@ create policy "app access" on critical_path
   // are known to agree: after the first read, after taking in somebody else's change,
   // and after one of ours is written.
   const lastSent = Object.create(null);
+
+  // Rows typed into before the first read of the database got through. They cannot be
+  // written yet - there is nothing to write against - but they must not be forgotten,
+  // and the read that finally arrives must not flatten them.
+  const preReady = new Set();
   function rowPrint(id){
     try { return JSON.stringify(rowRaw(id)); } catch(_){ return null; }
   }
@@ -3275,6 +3291,23 @@ create policy "app access" on critical_path
       remoteStamps[r.id] = r.updated_at;
       const data = await readRowData(r.data);
       if(data == null) continue;
+      // Typed into before this read arrived. Replacing it would throw that typing away,
+      // so the two are merged against the copy the page booted with - which is what both
+      // of them grew from.
+      if(preReady.has(r.id)){
+        let base = null;
+        try { base = lastSent[r.id] ? JSON.parse(lastSent[r.id]) : null; } catch(_){ base = null; }
+        const clashes = [];
+        const merged = merge3(base, rowRaw(r.id), data, [], clashes);
+        if(isShared(r.id)){
+          if(r.id !== SETTINGS_ROW) SPLIT_DONE = true;
+          applyShared(r.id, merged);
+        } else {
+          next[r.id] = merged;
+        }
+        sayClashes(r.id, clashes);
+        continue;
+      }
       if(isShared(r.id)){
         // Noted before applying, because the four are read before the old record is, and
         // by the time that one is reached it must already know to ignore its leftovers.
@@ -3284,14 +3317,19 @@ create policy "app access" on critical_path
         next[r.id] = data;
       }
     }
-    if(Object.keys(next).length) PARTNERS = next;
+    // A board typed into before the read arrived but not stored at all - a trade partner
+    // added in that window - would vanish with the wholesale swap. Carry it across.
+    if(Object.keys(next).length){
+      preReady.forEach(id => { if(!isShared(id) && !(id in next) && PARTNERS[id]) next[id] = PARTNERS[id]; });
+      PARTNERS = next;
+    }
     // After the loop, so the Week of date off the settings row is the one in hand
     // whatever order the rows came back in.
     redateEveryone();
     if(!PARTNERS[selectedId]) selectedId = sortedPartnerIds()[0] || null;
     // Taken after redating, because redating can change a board — and what is noted has
     // to be what we would send, not what arrived.
-    noteSent(Object.keys(PARTNERS).concat(SHARED_ROWS));
+    noteSent(Object.keys(PARTNERS).concat(SHARED_ROWS).filter(id => !preReady.has(id)));
     // An existing schedule still has everything in the one old record. Its contents have
     // just been read; write them out into the five so that from now on they are apart.
     // Queued, not written here, so a failure retries like any other save.
@@ -3305,7 +3343,18 @@ create policy "app access" on critical_path
   }
 
   function queueSave(id){
-    if(!CLOUD_ON || !cloudReady) return;      // still the starter copy — nothing to save
+    if(!CLOUD_ON) return;
+    if(!cloudReady){
+      // No read has landed, so there is no stored version to write against and no point
+      // starting a timer. Remember it instead: the first successful read merges into it
+      // and then writes it. Marked dirty too, so the page says so and closing the tab
+      // asks first, neither of which used to happen.
+      preReady.add(id);
+      localDirty.add(id);
+      if(!isDirty){ isDirty = true; updateSaveStatus(); }
+      paintSync();
+      return;
+    }
     localDirty.add(id);
     pendingSaves.add(id);
     clearTimeout(saveTimer);
@@ -3313,6 +3362,17 @@ create policy "app access" on critical_path
     // two people are working from different copies in the first place.
     saveTimer = setTimeout(flushSaves, 300);
   }
+  // The first read has landed and the waiting edits have been merged into the boards.
+  // Put them on the queue and write them, which is what should have happened all along.
+  function flushPreReady(){
+    if(!preReady.size) return;
+    const ids = [...preReady];
+    preReady.clear();
+    ids.forEach(id => { if(isShared(id) || PARTNERS[id]){ pendingSaves.add(id); localDirty.add(id); } });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSaves, 0);
+  }
+
   function queueDelete(id){
     if(!CLOUD_ON || !cloudReady) return;
     pendingSaves.delete(id);
@@ -3434,6 +3494,7 @@ create policy "app access" on critical_path
         if(had === 'locked') return;
         pendingSaves.clear(); pendingDeletes.clear();
         cloudReady = true;
+        flushPreReady();
         updateAnchorUI(); renderSidebar(); renderMain();
         isDirty = false; updateSaveStatus(); setSync('synced');
       } catch(_){ setSync('offline'); }
@@ -3557,6 +3618,12 @@ create policy "app access" on critical_path
 
   async function cloudInit(){
     if(!CLOUD_ON){ setSync('off'); return; }
+    // The copy this page booted with, noted before a single row has been read. If the
+    // first read is slow, or never comes, and somebody types in the meantime, this is
+    // the only honest base to merge their typing against: their screen and the stored
+    // copy both grew from it. Without it a merge has nothing to compare to and quietly
+    // resolves every difference in the stored copy's favour.
+    noteSent(Object.keys(PARTNERS).concat(SHARED_ROWS));
     setSync('connecting');
     try {
       const had = await cloudLoadAll();
@@ -3566,10 +3633,12 @@ create policy "app access" on critical_path
         return;
       }
       if(!had) await cloudPushAll();          // first run — publish the built-in schedule
-      // The real schedule is now the one on screen, so writing it back is safe. Anything
-      // queued before this point was queued against the starter copy and is dropped.
+      // Anything queued before this point was queued against the starter copy and is
+      // dropped - EXCEPT what somebody actually typed while waiting, which has just been
+      // merged into the boards above and now has to go up.
       pendingSaves.clear(); pendingDeletes.clear();
       cloudReady = true;
+      flushPreReady();
       updateAnchorUI(); renderSidebar(); renderMain();
       lastSyncedAt = Date.now();
       isDirty = false;
