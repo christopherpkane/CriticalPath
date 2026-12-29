@@ -1281,7 +1281,17 @@
   .ri-bar-fill { background: var(--seq-450); height: 100%; border-radius: 4px; }
   .ri-bar-row .bar-value { font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 600; }
 
-  .ri-name-wrap { display: flex; align-items: center; gap: 3px; min-width: 128px; }
+  .ri-name-wrap { display: flex; align-items: center; gap: 3px; min-width: 152px; }
+  /* hands a typed-in crew name back to the critical path */
+  .ri-follow {
+    flex: none; background: transparent; border: none; cursor: pointer; padding: 2px 4px;
+    font-size: 14px; line-height: 1; color: var(--series-1); opacity: .75; border-radius: 4px;
+  }
+  .ri-follow:hover, .ri-follow:focus-visible { opacity: 1; background: var(--page-plane); }
+  .legend-row .key-box { width: 22px; height: 13px; border-radius: 4px; flex: none;
+    border: 1px solid color-mix(in srgb, var(--series-1) 45%, transparent);
+    background: color-mix(in srgb, var(--series-1) 7%, transparent); }
+  .legend-row .key-follow { color: var(--series-1); font-size: 14px; line-height: 1; }
   .ri-name-wrap .ri-cell { flex: 1 1 auto; min-width: 90px; }
 
   /* lots the board knows about that this tab does not */
@@ -1792,6 +1802,11 @@
         <span><span class="swatch" style="background:var(--series-2)"></span>Plumbing</span>
         <span><span class="swatch" style="background:var(--series-3)"></span>HVAC</span>
         <span><span class="swatch" style="background:var(--series-4)"></span>Electrical</span>
+      </div>
+      <div class="legend-row">
+        <span><span class="key-box"></span>Blue box = from critical path, updates on its own</span>
+        <span>No box = typed in or locked, stays put</span>
+        <span><span class="key-follow">&#8635;</span>Make a typed crew name follow the critical path</span>
       </div>
       <button type="button" class="help-dots" title="What this is for" aria-label="What this is for" aria-expanded="false">•••</button><p class="info-note" style="margin:-4px 0 12px 0" hidden="" data-help-folded="1">
         Click any heading to sort the lots by that column, and again to reverse it.
@@ -8499,16 +8514,25 @@ create policy "app access" on critical_path
 
   function riCellCls(src){ return src === 'cp' ? ' from-cp' : ''; }
 
+  // Only offered when the board has a crew for this lot and trade. Without one there is
+  // nothing to follow, and a blue box would claim a name the board never gave.
+  function riFollowBtn(row, t, hit){
+    if(row[t].nameSrc !== 'user' || !hit || !String(hit.partner || '').trim()) return '';
+    const tip = `Typed in by hand. The critical path has ${hit.partner}. Click to follow the critical path.`;
+    return `<button type="button" class="ri-follow" data-ri-follow="${t}" title="${esc(tip)}" aria-label="${esc(tip)}">&#8635;</button>`;
+  }
+
   function riRenderTable(){
     const tbody = document.getElementById('riBody');
     // the same list the question box is working through, so the two never disagree
     const waiting = new Set(riLockList().map(m => m.row.id + '|' + m.trade));
     tbody.innerHTML = riVisible().map(row => {
       const c = riCompute(row);
+      const board = RI_TRADES.some(t => row[t].nameSrc === 'user') ? riDatesFor(row.cpLink) : {};
       const tradeCells = RI_TRADES.map(t => {
         const dl = { framing: 'ri-dl-framers', plumbing: 'ri-dl-plumbers', hvac: 'ri-dl-hvac', electrical: 'ri-dl-electrical' }[t];
         return `
-        <td class="group-${t} ri-tint-${t}"><div class="ri-name-wrap" data-trade="${t}"><input class="ri-cell${riCellCls(row[t].nameSrc)}" data-field="${t}.name" list="${dl}" value="${esc(row[t].name)}"></div></td>
+        <td class="group-${t} ri-tint-${t}"><div class="ri-name-wrap" data-trade="${t}"><input class="ri-cell${riCellCls(row[t].nameSrc)}" data-field="${t}.name" list="${dl}" value="${esc(row[t].name)}">${riFollowBtn(row, t, board[t])}</div></td>
         <td class="ri-tint-${t}"><div class="ri-datewrap"><input class="ri-cell${row[t].startLock ? '' : riCellCls(row[t].startSrc)}" type="date" data-field="${t}.start" value="${row[t].start || ''}"><button class="ri-pin${row[t].startLock ? ' on' : (waiting.has(row.id + '|' + t) ? ' due' : '')}" data-ri-pin="${t}" title="${row[t].startLock ? 'Locked in — click to let it follow the plan again' : (waiting.has(row.id + '|' + t) ? 'Waiting on an answer — click to lock this day in' : (row[t].startFollow ? 'Following the plan — click to lock this day in' : 'Lock this start date in'))}">${row[t].startLock ? '&#128274;' : '&#128275;'}</button></div></td>
         <td class="ri-tint-${t}"><input class="ri-cell" type="date" data-field="${t}.complete" value="${row[t].complete || ''}"></td>
         <td class="ri-calc ri-tint-${t}">${riFmt(c[t + 'Days'])}</td>`;
@@ -8912,6 +8936,19 @@ create policy "app access" on critical_path
   });
 
   document.getElementById('riBody').addEventListener('click', (e) => {
+    const follow = e.target.closest('[data-ri-follow]');
+    if(follow){
+      const row = RI_ROWS.find(r => r.id === Number(follow.closest('tr').dataset.id));
+      const trade = follow.getAttribute('data-ri-follow');
+      if(!row || !row[trade]) return;
+      pushHistory('let a crew name follow the critical path', null);
+      row[trade].nameSrc = 'cp';
+      riApplyFromCP();
+      markDirty(); queueSaveAll();
+      riRenderTable(); riRenderStats(); riRenderPartners(); riRenderBars(); riRenderDatalists();
+      riRenderLockAsk();
+      return;
+    }
     const pin = e.target.closest('[data-ri-pin]');
     if(pin){
       const tr = pin.closest('tr');
